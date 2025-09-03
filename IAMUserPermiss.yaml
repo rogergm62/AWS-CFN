@@ -1,0 +1,58 @@
+AWSTemplateFormatVersion: "2010-09-09" # Declares the CloudFormation template format version.
+                                       # CloudFormation only recognizes "2010-09-09", so this is mostly informational, but it’s good practice to include.
+Description: >
+  This template implements an IAM user 'Sally'
+  An S3 bucket for cat pictues
+  An S3 bucket for other animals
+  And permissions appropriate for Sally.
+Parameters: # Begins the section for user-supplied inputs when launching the stack. Parameters can be referenced elsewhere with !Ref.
+  sallypassword:
+    # NoEcho: true # The password isn’t shown in plaintext
+    Description: IAM User Sallys Password
+    Type: String #Defines the parameter type. A plain string is appropriate for an initial password. (If you wanted stricter validation,
+                 # you could add MinLength, MaxLength, or AllowedPattern constraints—but not required.)
+Resources:
+  catpics:
+    Type:  AWS::S3::Bucket
+  animalpics:
+    Type:  AWS::S3::Bucket
+  sally:
+    Type: AWS::IAM::User # User identity that represents a human
+    Properties:
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/IAMUserChangePassword # Under Properties, you attach a managed policy by ARN: IAMUserChangePassword
+                                                        # so Sally can change her own password after first login. This is an AWS-managed policy.
+      LoginProfile: # LoginProfile configures a console password. Password: !Ref sallypassword pulls from the parameter you defined earlier.
+        Password: !Ref sallypassword
+        PasswordResetRequired: "true" # PasswordResetRequired: "true" forces Sally to change the password at first sign-in
+                                      # (string "true" is acceptable; you could also use a Boolean true).
+  policy:
+    Type: AWS::IAM::ManagedPolicy # Declares the resource type: an account-scoped managed policy you control (as opposed to AWS-managed).
+    Properties: 
+      Description: Allow access to all S3 buckets, except catpics
+      ManagedPolicyName: AllowAllS3ExceptCats # Sets a friendly name for the policy in IAM. If omitted, CFN would generate one from the
+                                              # stack/logical ID. (Name must be unique in the account.)
+      PolicyDocument: # Starts the actual IAM policy JSON document (written here in YAML).
+        Version: 2012-10-17 # The policy language version (not a date you choose arbitrarily; 2012-10-17 is the current correct version for IAM policies).
+        Statement: # Array of one or more statements that grant/deny permissions. You define two statements below
+          - Effect: Allow # “Allow everything on S3”. This broad allow opens the door to S3, which you’ll then narrow with an explicit Deny.
+                          # In IAM evaluation, explicit Deny overrides Allow, so the later Deny will take precedence for the catpics bucket.
+            Action: 's3:*'
+            Resource: '*' 
+          - Effect: Deny # “Deny everything on S3 for catpics only”. 
+            Action: 's3:*'
+            Resource:
+              - !GetAtt catpics.Arn # We can use: - !Sub "${catpics.Arn}"
+              - !Sub "${catpics.Arn}/*"
+      Users: # Attaches the managed policy to the IAM user you created earlier in the template.
+        - !Ref sally
+Outputs: # Begins the section that returns values after the stack finishes. These show up in the CFN console and can be exported/imported by other stacks.
+  catpicsbucketname: 
+    Description: Bucketname for catpictures (the best animal!) # Description: human-readable help text.
+    Value: !Ref catpics # Returns the bucket’s name (for AWS::S3::Bucket, Ref resolves to the bucket name). Handy for copy/paste or cross-stack usage.
+  animalpicsbucketname:
+    Description: Bucketname for animalpics (the almost best animals!)
+    Value: !Ref animalpics
+  sallyusername:
+    Description: IAM Username for Sally
+    Value: !Ref sally # Returns the username (for AWS::IAM::User, Ref resolves to the user name).
